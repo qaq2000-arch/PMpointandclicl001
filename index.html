@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PM Adventure - A Project Manager's Day</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #1a1a2e; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; height: 100vh; }
+#game-container { width: 100vw; height: 100vh; position: relative; overflow: hidden; }
+.scene { display: none; width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+.scene.active { display: flex; flex-direction: column; }
+.scene-art { flex: 1; position: relative; overflow: hidden; }
+.dialog-box { background: rgba(0,0,0,0.85); border-top: 3px solid #e6b800; padding: 15px 25px; min-height: 100px; max-height: 140px; color: #fff; font-size: 16px; line-height: 1.5; }
+.dialog-box .speaker { color: #e6b800; font-weight: bold; margin-bottom: 5px; font-size: 14px; text-transform: uppercase; }
+.dialog-box .text { color: #eee; }
+.clickable { cursor: pointer; position: absolute; transition: filter 0.2s, transform 0.2s; }
+.clickable:hover { filter: brightness(1.3) drop-shadow(0 0 8px rgba(230,184,0,0.7)); transform: scale(1.05); }
+.clickable.disabled { pointer-events: none; opacity: 0.5; }
+.clickable.done { pointer-events: none; filter: grayscale(0.5) brightness(0.8); }
+.inventory { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; z-index: 100; }
+.inv-item { width: 50px; height: 50px; background: rgba(0,0,0,0.7); border: 2px solid #e6b800; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+.progress-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; z-index: 100; }
+.progress-dot { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); }
+.progress-dot.completed { background: #4CAF50; border-color: #4CAF50; }
+.progress-dot.current { background: #e6b800; border-color: #e6b800; box-shadow: 0 0 8px #e6b800; }
+.time-display { position: absolute; top: 10px; left: 10px; color: #e6b800; font-size: 18px; font-weight: bold; z-index: 100; background: rgba(0,0,0,0.6); padding: 5px 12px; border-radius: 15px; }
+.choice-container { position: absolute; bottom: 160px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 50; }
+.choice-btn { background: rgba(0,0,0,0.8); border: 2px solid #e6b800; color: #fff; padding: 10px 25px; border-radius: 25px; cursor: pointer; font-size: 14px; min-width: 250px; text-align: center; transition: all 0.2s; }
+.choice-btn:hover { background: #e6b800; color: #000; }
+.scene-title { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 28px; font-weight: bold; text-shadow: 2px 2px 8px rgba(0,0,0,0.8); z-index: 50; text-align: center; opacity: 0; animation: fadeInTitle 1s forwards; }
+@keyframes fadeInTitle { to { opacity: 1; } }
+.hint-pulse { animation: pulse 2s infinite; }
+@keyframes pulse { 0%, 100% { filter: drop-shadow(0 0 4px rgba(230,184,0,0.4)); } 50% { filter: drop-shadow(0 0 12px rgba(230,184,0,0.9)); } }
+.fade-in { animation: fadeIn 0.5s forwards; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.obj { display: flex; align-items: center; justify-content: center; font-size: 40px; border-radius: 8px; user-select: none; }
+.notification { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: rgba(0,0,0,0.9); border: 2px solid #4CAF50; color: #4CAF50; padding: 20px 40px; border-radius: 12px; font-size: 20px; font-weight: bold; z-index: 200; animation: notifPop 0.3s ease; }
+@keyframes notifPop { from { transform: translate(-50%,-50%) scale(0.5); opacity: 0; } to { transform: translate(-50%,-50%) scale(1); opacity: 1; } }
+#start-screen { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); }
+#start-screen .title-card { text-align: center; }
+#start-screen h1 { color: #e6b800; font-size: 48px; text-shadow: 3px 3px 15px rgba(0,0,0,0.5); margin-bottom: 10px; }
+#start-screen h2 { color: #aaa; font-size: 22px; margin-bottom: 30px; font-weight: normal; }
+#start-screen .start-btn { background: #e6b800; color: #1a1a2e; border: none; padding: 15px 50px; font-size: 20px; border-radius: 30px; cursor: pointer; font-weight: bold; transition: all 0.3s; }
+#start-screen .start-btn:hover { background: #ffd000; transform: scale(1.1); box-shadow: 0 0 25px rgba(230,184,0,0.5); }
+#start-screen .subtitle { color: #888; font-size: 14px; margin-top: 20px; }
+/* Scene backgrounds */
+.bg-bedroom { background: linear-gradient(180deg, #2c1810 0%, #4a2c17 40%, #6b3a1f 100%); }
+.bg-traffic { background: linear-gradient(180deg, #87CEEB 0%, #87CEEB 50%, #555 50%, #444 100%); }
+.bg-office { background: linear-gradient(180deg, #e8e0d0 0%, #d4c8b0 100%); }
+.bg-meeting { background: linear-gradient(180deg, #c9c1ae 0%, #b8ad96 100%); }
+.bg-steering { background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%); }
+.bg-report { background: linear-gradient(180deg, #f0ead6 0%, #dfd4b8 100%); }
+.bg-risk { background: linear-gradient(180deg, #1a1a2e 0%, #2d1b3d 100%); }
+.bg-customer { background: linear-gradient(180deg, #16213e 0%, #1a3a5c 100%); }
+.bg-changes { background: linear-gradient(180deg, #2d2d2d 0%, #1a1a1a 100%); }
+.bg-home { background: linear-gradient(180deg, #0d1b2a 0%, #1b2838 30%, #2d1b00 100%); }
+#win-screen { display: none; align-items: center; justify-content: center; background: linear-gradient(135deg, #0d1b2a 0%, #1b2838 50%, #2d1b00 100%); position: absolute; width: 100%; height: 100%; z-index: 300; }
+#win-screen h1 { color: #e6b800; font-size: 42px; margin-bottom: 15px; }
+#win-screen p { color: #ccc; font-size: 18px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div id="game-container">
+<!-- Progress & Time (global) -->
+<div class="progress-bar" id="progress-bar"></div>
+<div class="time-display" id="time-display">06:30</div>
+<div class="inventory" id="inventory"></div>
+
+<!-- START SCREEN -->
+<div id="start-screen" class="scene active">
+<div class="title-card">
+<h1>PM Adventure</h1>
+<h2>A Project Manager's Day</h2>
+<button class="start-btn" onclick="startGame()">Start Your Day</button>
+<p class="subtitle">A point &amp; click adventure through the life of a PM</p>
+</div>
+</div>
+
+<!-- SCENE 1: Morning Alarm -->
+<div id="scene-1" class="scene">
+<div class="scene-art bg-bedroom" id="art-1"></div>
+<div class="dialog-box" id="dialog-1"><div class="speaker" id="speaker-1"></div><div class="text" id="text-1"></div></div>
+</div>
+<!-- SCENE 2: Traffic Jam -->
+<div id="scene-2" class="scene">
+<div class="scene-art bg-traffic" id="art-2"></div>
+<div class="dialog-box" id="dialog-2"><div class="speaker" id="speaker-2"></div><div class="text" id="text-2"></div></div>
+</div>
+<!-- SCENE 3: Morning Briefing -->
+<div id="scene-3" class="scene">
+<div class="scene-art bg-office" id="art-3"></div>
+<div class="dialog-box" id="dialog-3"><div class="speaker" id="speaker-3"></div><div class="text" id="text-3"></div></div>
+</div>
+<!-- SCENE 4: Team Motivation -->
+<div id="scene-4" class="scene">
+<div class="scene-art bg-meeting" id="art-4"></div>
+<div class="dialog-box" id="dialog-4"><div class="speaker" id="speaker-4"></div><div class="text" id="text-4"></div></div>
+</div>
+<!-- SCENE 5: Steering Committee -->
+<div id="scene-5" class="scene">
+<div class="scene-art bg-steering" id="art-5"></div>
+<div class="dialog-box" id="dialog-5"><div class="speaker" id="speaker-5"></div><div class="text" id="text-5"></div></div>
+</div>
+<!-- SCENE 6: Reporting -->
+<div id="scene-6" class="scene">
+<div class="scene-art bg-report" id="art-6"></div>
+<div class="dialog-box" id="dialog-6"><div class="speaker" id="speaker-6"></div><div class="text" id="text-6"></div></div>
+</div>
+<!-- SCENE 7: Risk Management -->
+<div id="scene-7" class="scene">
+<div class="scene-art bg-risk" id="art-7"></div>
+<div class="dialog-box" id="dialog-7"><div class="speaker" id="speaker-7"></div><div class="text" id="text-7"></div></div>
+</div>
+<!-- SCENE 8: Customer Meeting -->
+<div id="scene-8" class="scene">
+<div class="scene-art bg-customer" id="art-8"></div>
+<div class="dialog-box" id="dialog-8"><div class="speaker" id="speaker-8"></div><div class="text" id="text-8"></div></div>
+</div>
+<!-- SCENE 9: Change Requests & Delayed Tasks -->
+<div id="scene-9" class="scene">
+<div class="scene-art bg-changes" id="art-9"></div>
+<div class="dialog-box" id="dialog-9"><div class="speaker" id="speaker-9"></div><div class="text" id="text-9"></div></div>
+</div>
+<!-- SCENE 10: Family Evening -->
+<div id="scene-10" class="scene">
+<div class="scene-art bg-home" id="art-10"></div>
+<div class="dialog-box" id="dialog-10"><div class="speaker" id="speaker-10"></div><div class="text" id="text-10"></div></div>
+</div>
+
+<!-- WIN SCREEN -->
+<div id="win-screen">
+<div style="text-align:center;">
+<h1>Congratulations!</h1>
+<p>You survived a full day as a Project Manager!</p>
+<p style="font-size:60px;margin:20px 0;">&#127942;</p>
+<p style="color:#e6b800;">All meetings attended. All crises averted. Family time earned.</p>
+<button class="start-btn" style="margin-top:25px;background:#e6b800;color:#1a1a2e;border:none;padding:12px 40px;font-size:18px;border-radius:25px;cursor:pointer;font-weight:bold;" onclick="location.reload()">Play Again</button>
+</div>
+</div>
+</div>
+
+<script>
+// ===== GAME ENGINE =====
+const G = {
+  scene: 0,
+  inventory: [],
+  sceneState: {},
+  times: ['06:30','07:00','07:45','08:30','09:00','10:00','11:00','13:00','14:30','16:00','18:00'],
+  totalScenes: 10
+};
+
+function $(id) { return document.getElementById(id); }
+
+function startGame() {
+  document.getElementById('start-screen').classList.remove('active');
+  loadScene(1);
+}
+
+function loadScene(n) {
+  // Hide all scenes
+  document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+  G.scene = n;
+  G.sceneState[n] = G.sceneState[n] || {};
+  // Update progress
+  updateProgress();
+  updateTime();
+  // Show scene
+  const sc = $('scene-' + n);
+  if (sc) { sc.classList.add('active'); sc.classList.add('fade-in'); }
+  // Build scene
+  buildScene(n);
+}
+
+function updateProgress() {
+  const pb = $('progress-bar');
+  pb.innerHTML = '';
+  for (let i = 1; i <= G.totalScenes; i++) {
+    const d = document.createElement('div');
+    d.className = 'progress-dot' + (i < G.scene ? ' completed' : '') + (i === G.scene ? ' current' : '');
+    pb.appendChild(d);
+  }
+}
+
+function updateTime() {
+  $('time-display').textContent = G.times[G.scene] || '18:00';
+}
+
+function say(scene, speaker, text) {
+  const sp = $('speaker-' + scene);
+  const tx = $('text-' + scene);
+  if (sp) sp.textContent = speaker;
+  if (tx) tx.textContent = text;
+}
+
+function notify(msg, duration) {
+  const n = document.createElement('div');
+  n.className = 'notification';
+  n.textContent = msg;
+  document.getElementById('game-container').appendChild(n);
+  setTimeout(() => n.remove(), duration || 1800);
+}
+
+function addInventory(emoji, label) {
+  if (G.inventory.includes(label)) return;
+  G.inventory.push(label);
+  const inv = $('inventory');
+  const d = document.createElement('div');
+  d.className = 'inv-item';
+  d.title = label;
+  d.textContent = emoji;
+  inv.appendChild(d);
+}
+
+function removeInventory(label) {
+  G.inventory = G.inventory.filter(i => i !== label);
+  const inv = $('inventory');
+  inv.innerHTML = '';
+  // Re-render would require storing emojis; for simplicity just clear
+}
+
+function clearArt(n) {
+  const art = $('art-' + n);
+  // Remove only dynamic children
+  while (art.firstChild) art.removeChild(art.firstChild);
+}
+
+function addObj(scene, id, emoji, x, y, w, h, onClick, extraClass) {
+  const art = $('art-' + scene);
+  const d = document.createElement('div');
+  d.id = id;
+  d.className = 'clickable obj ' + (extraClass || '');
+  d.style.cssText = 'left:'+x+';top:'+y+';width:'+w+';height:'+h+';position:absolute;font-size:'+(parseInt(h)*0.6)+'px;';
+  d.textContent = emoji;
+  d.addEventListener('click', onClick);
+  art.appendChild(d);
+  return d;
+}
+
+function addLabel(scene, text, x, y, color, size) {
+  const art = $('art-' + scene);
+  const d = document.createElement('div');
+  d.style.cssText = 'position:absolute;left:'+x+';top:'+y+';color:'+(color||'#fff')+';font-size:'+(size||'14px')+';pointer-events:none;text-shadow:1px 1px 4px rgba(0,0,0,0.8);font-weight:bold;';
+  d.textContent = text;
+  art.appendChild(d);
+  return d;
+}
+
+function addTitle(scene, text) {
+  const art = $('art-' + scene);
+  const d = document.createElement('div');
+  d.className = 'scene-title';
+  d.textContent = text;
+  art.appendChild(d);
+}
+
+function showChoices(scene, choices) {
+  // choices: [{text, action}]
+  const art = $('art-' + scene);
+  const container = document.createElement('div');
+  container.className = 'choice-container';
+  container.id = 'choices-' + scene;
+  choices.forEach(c => {
+    const btn = document.createElement('div');
+    btn.className = 'choice-btn';
+    btn.textContent = c.text;
+    btn.addEventListener('click', () => {
+      container.remove();
+      c.action();
+    });
+    container.appendChild(btn);
+  });
+  art.appendChild(container);
+}
+
+function nextScene() {
+  if (G.scene < G.totalScenes) {
+    loadScene(G.scene + 1);
+  } else {
+    // Win!
+    document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+    $('win-screen').style.display = 'flex';
+    $('progress-bar').style.display = 'none';
+    $('time-display').style.display = 'none';
+  }
+}
+
+// ===== SCENE BUILDERS =====
+function buildScene(n) {
+  clearArt(n);
+  switch(n) {
+    case 1: buildScene1(); break;
+    case 2: buildScene2(); break;
+    case 3: buildScene3(); break;
+    case 4: buildScene4(); break;
+    case 5: buildScene5(); break;
+    case 6: buildScene6(); break;
+    case 7: buildScene7(); break;
+    case 8: buildScene8(); break;
+    case 9: buildScene9(); break;
+    case 10: buildScene10(); break;
+  }
+}
+
+// ---------- SCENE 1: MORNING ALARM ----------
+function buildScene1() {
+  const s = 1, st = G.sceneState[s];
+  addTitle(s, 'Chapter 1: The Early Bird');
+  say(s, 'Narrator', 'It\'s 6:30 AM. The alarm is ringing! Click the alarm to wake up, then grab your coffee and laptop before heading out.');
+
+  // Room furniture
+  addLabel(s, '🪟', '10%', '15%', '#fff', '60px');
+  addLabel(s, '🛏️', '15%', '55%', '#fff', '80px');
+
+  // Alarm clock
+  if (!st.alarm) {
+    addObj(s, 'alarm', '⏰', '30%', '40%', '70px', '70px', () => {
+      st.alarm = true;
+      $('alarm').classList.add('done');
+      say(s, 'PM', 'Ugh... another day, another dozen meetings. Let me grab my coffee and laptop.');
+      notify('Alarm stopped!');
+      buildScene1(); // rebuild to show next items
+    }, 'hint-pulse');
+  } else {
+    addObj(s, 'alarm-off', '⏰', '30%', '40%', '70px', '70px', ()=>{}, 'done');
+  }
+
+  // Coffee (appears after alarm)
+  if (st.alarm && !st.coffee) {
+    addObj(s, 'coffee', '☕', '55%', '35%', '70px', '70px', () => {
+      st.coffee = true;
+      addInventory('☕', 'Coffee');
+      say(s, 'PM', 'Ahh, coffee. The fuel of project management. Now where\'s my laptop?');
+      notify('+1 Coffee');
+      buildScene1();
+    }, 'hint-pulse');
+  } else if (st.coffee) {
+    addLabel(s, '☕', '57%', '38%', '#888', '35px');
+  }
+
+  // Laptop (appears after alarm)
+  if (st.alarm && !st.laptop) {
+    addObj(s, 'laptop', '💻', '70%', '50%', '70px', '70px', () => {
+      st.laptop = true;
+      addInventory('💻', 'Laptop');
+      say(s, 'PM', 'Got my laptop. 47 unread emails already... Let\'s not look at those yet.');
+      notify('+1 Laptop');
+      buildScene1();
+    }, 'hint-pulse');
+  } else if (st.laptop) {
+    addLabel(s, '💻', '72%', '53%', '#888', '35px');
+  }
+
+  // Door (appears when all collected)
+  if (st.alarm && st.coffee && st.laptop) {
+    addObj(s, 'door', '🚪', '88%', '30%', '80px', '120px', () => {
+      say(s, 'PM', 'Time to face the traffic...');
+      setTimeout(nextScene, 1000);
+    }, 'hint-pulse');
+    say(s, 'Narrator', 'You\'re ready! Click the door to head to work.');
+  }
+}
+
+// ---------- SCENE 2: TRAFFIC JAM ----------
+function buildScene2() {
+  const s = 2, st = G.sceneState[s];
+  st.lane = st.lane || 0;
+  st.moves = st.moves || 0;
+  addTitle(s, 'Chapter 2: Traffic Jam');
+  say(s, 'Narrator', 'You\'re stuck in traffic! Find the fastest route by choosing lanes. Pick the right lane 3 times to get through.');
+
+  // Cars decoration
+  addLabel(s, '🚗', '5%', '55%', '#fff', '40px');
+  addLabel(s, '🚕', '25%', '65%', '#fff', '35px');
+  addLabel(s, '🚙', '60%', '58%', '#fff', '45px');
+  addLabel(s, '🚌', '80%', '62%', '#fff', '50px');
+  addLabel(s, '🏢', '15%', '10%', '#fff', '50px');
+  addLabel(s, '🏬', '45%', '5%', '#fff', '55px');
+  addLabel(s, '🏦', '75%', '8%', '#fff', '45px');
+
+  // Your car
+  const carX = 35 + st.lane * 15;
+  addLabel(s, '🚗', carX+'%', '75%', '#e6b800', '55px');
+
+  if (st.moves >= 3) {
+    say(s, 'PM', 'Finally! I can see the office. Made it just in time for the briefing!');
+    notify('Arrived at office!');
+    setTimeout(nextScene, 2000);
+    return;
+  }
+
+  const correct = [1, 2, 0][st.moves] || 1;
+  showChoices(s, [
+    { text: '⬅️ Take the left lane', action: () => {
+      st.lane = 0;
+      if (correct === 0) { st.moves++; say(s, 'PM', 'Good call! This lane is moving.'); notify('Good move!'); }
+      else { say(s, 'PM', 'Ugh, this lane is even slower...'); notify('Wrong lane!'); }
+      buildScene2();
+    }},
+    { text: '⬆️ Stay in the middle lane', action: () => {
+      st.lane = 1;
+      if (correct === 1) { st.moves++; say(s, 'PM', 'Smart choice, middle lane is flowing!'); notify('Good move!'); }
+      else { say(s, 'PM', 'Complete standstill here...'); notify('Wrong lane!'); }
+      buildScene2();
+    }},
+    { text: '➡️ Switch to the right lane', action: () => {
+      st.lane = 2;
+      if (correct === 2) { st.moves++; say(s, 'PM', 'Right lane shortcut through the side street!'); notify('Good move!'); }
+      else { say(s, 'PM', 'A truck is blocking this lane!'); notify('Wrong lane!'); }
+      buildScene2();
+    }}
+  ]);
+}
+
+// ---------- SCENE 3: MORNING BRIEFING ----------
+function buildScene3() {
+  const s = 3, st = G.sceneState[s];
+  st.tasks = st.tasks || 0;
+  addTitle(s, 'Chapter 3: Morning Briefing');
+
+  // Office environment
+  addLabel(s, '📋', '10%', '15%', '#333', '40px');
+  addLabel(s, '🖥️', '80%', '20%', '#333', '50px');
+
+  if (!st.started) {
+    say(s, 'Narrator', 'The team is waiting for the daily standup. Run the briefing efficiently! Click each team member to hear their update and keep things on track.');
+
+    // Team members
+    addObj(s, 'dev1', '👨‍💻', '15%', '40%', '70px', '80px', () => {
+      st.started = true;
+      say(s, 'Developer Alex', '"I\'m blocked on the API integration. The documentation is outdated and I can\'t reach the backend team."');
+      showChoices(s, [
+        { text: '📧 "I\'ll set up a call with the backend team today"', action: () => {
+          st.tasks++;
+          say(s, 'PM', 'Good, I\'ll coordinate with the backend team. Let\'s not let this block us.');
+          addInventory('📧', 'Action Item');
+          notify('Action item noted!');
+          buildScene3();
+        }},
+        { text: '🤷 "Just figure it out yourself"', action: () => {
+          say(s, 'Developer Alex', '"... Sure. I\'ll try again I guess." (Alex looks frustrated)');
+          setTimeout(() => { st.tasks++; buildScene3(); }, 1500);
+        }}
+      ]);
+    }, 'hint-pulse');
+
+    addObj(s, 'dev2', '👩‍💻', '40%', '45%', '70px', '80px', () => {
+      st.started = true;
+      say(s, 'Designer Maya', '"The mockups are ready but the client keeps changing requirements. I\'ve redone the homepage 4 times."');
+      showChoices(s, [
+        { text: '🛡️ "I\'ll freeze the scope with the client today"', action: () => {
+          st.tasks++;
+          say(s, 'PM', 'I\'ll have a scope discussion with the client. No more changes without a change request.');
+          notify('Scope protection!');
+          buildScene3();
+        }},
+        { text: '😅 "Welcome to the project, keep iterating"', action: () => {
+          say(s, 'Designer Maya', '"(sighs) Okay..." (Maya looks exhausted)');
+          setTimeout(() => { st.tasks++; buildScene3(); }, 1500);
+        }}
+      ]);
+    }, 'hint-pulse');
+
+    addObj(s, 'dev3', '🧑‍💻', '65%', '42%', '70px', '80px', () => {
+      st.started = true;
+      say(s, 'Tester Sam', '"I found 12 critical bugs in yesterday\'s build. We can\'t release like this."');
+      showChoices(s, [
+        { text: '🎯 "Let\'s prioritize the top 5 and create a hotfix plan"', action: () => {
+          st.tasks++;
+          say(s, 'PM', 'Good catch Sam. Let\'s rank them by severity and tackle the top 5 before the release.');
+          notify('Bug triage done!');
+          buildScene3();
+        }},
+        { text: '🚀 "Ship it anyway, we\'ll patch later"', action: () => {
+          say(s, 'Tester Sam', '"That\'s... a bold strategy." (Sam looks worried)');
+          setTimeout(() => { st.tasks++; buildScene3(); }, 1500);
+        }}
+      ]);
+    }, 'hint-pulse');
+  }
+
+  if (st.tasks >= 3) {
+    say(s, 'PM', 'Briefing complete! The team has their action items. But I noticed some people seem demotivated...');
+    notify('Briefing complete!');
+    setTimeout(nextScene, 2500);
+  }
+}
+
+// ---------- SCENE 4: TEAM MOTIVATION ----------
+function buildScene4() {
+  const s = 4, st = G.sceneState[s];
+  st.motivated = st.motivated || 0;
+  addTitle(s, 'Chapter 4: Motivating the Team');
+  say(s, 'Narrator', 'Some team members look unhappy. Talk to them and find the right words to boost morale!');
+
+  // Office
+  addLabel(s, '🪴', '5%', '60%', '#333', '50px');
+  addLabel(s, '☕', '85%', '15%', '#333', '40px');
+
+  // Demotivated people
+  if (st.motivated < 1) {
+    addObj(s, 'sad1', '😔', '20%', '35%', '80px', '80px', () => {
+      say(s, 'Junior Dev Tom', '"I\'ve been on this project for 6 months and I feel like I\'m not growing. It\'s all bug fixes..."');
+      showChoices(s, [
+        { text: '🌟 "Let me assign you a feature module to own"', action: () => {
+          st.motivated++;
+          say(s, 'Junior Dev Tom', '"Really? That would be amazing! I\'ve had some ideas for the notifications module!"');
+          notify('Tom is motivated! 😊');
+          buildScene4();
+        }},
+        { text: '📋 "Bug fixes are important too, just keep going"', action: () => {
+          say(s, 'Junior Dev Tom', '"Yeah... I know..." (Tom stares at the floor)');
+          setTimeout(() => { st.motivated++; buildScene4(); }, 1500);
+        }}
+      ]);
+    }, 'hint-pulse');
+  } else {
+    addLabel(s, '😊', '22%', '38%', '#fff', '50px');
+  }
+
+  if (st.motivated >= 1 && st.motivated < 2) {
+    addObj(s, 'sad2', '😞', '50%', '40%', '80px', '80px', () => {
+      say(s, 'Senior Dev Lisa', '"I don\'t feel my work is recognized. I refactored the entire auth system and nobody noticed."');
+      showChoices(s, [
+        { text: '🏆 "I\'ll highlight your work in the steering committee"', action: () => {
+          st.motivated++;
+          say(s, 'Senior Dev Lisa', '"You\'d do that? Thanks! It means a lot to know leadership sees our efforts."');
+          notify('Lisa is motivated! 😊');
+          buildScene4();
+        }},
+        { text: '💪 "Good engineers don\'t need recognition"', action: () => {
+          say(s, 'Senior Dev Lisa', '"..." (Lisa updates her LinkedIn)');
+          setTimeout(() => { st.motivated++; buildScene4(); }, 1500);
+        }}
+      ]);
+    }, 'hint-pulse');
+  } else if (st.motivated >= 2) {
+    addLabel(s, '😊', '52%', '43%', '#fff', '50px');
+  }
+
+  if (st.motivated >= 2 && st.motivated < 3) {
+    addObj(s, 'sad3', '😤', '75%', '35%', '80px', '80px', () => {
+      say(s, 'QA Lead Dave', '"The developers keep ignoring my test reports. I feel like I\'m talking to a wall."');
+      showChoices(s, [
+        { text: '🤝 "Let\'s create a mandatory review step for bug reports"', action: () => {
+          st.motivated++;
+          say(s, 'QA Lead Dave', '"Finally! A process that ensures quality. I\'m back in the game!"');
+          notify('Dave is motivated! 😊');
+          buildScene4();
+        }},
+        { text: '📝 "Just file the tickets and follow up"', action: () => {
+          say(s, 'QA Lead Dave', '"That\'s literally what I\'ve been doing..." (Dave sighs heavily)');
+          setTimeout(() => { st.motivated++; buildScene4(); }, 1500);
+        }}
+      ]);
+    }, 'hint-pulse');
+  } else if (st.motivated >= 3) {
+    addLabel(s, '😊', '77%', '38%', '#fff', '50px');
+  }
+
+  if (st.motivated >= 3) {
+    say(s, 'PM', 'The team morale is up! Time to prepare for the steering committee meeting.');
+    notify('Team motivated!');
+    setTimeout(nextScene, 2500);
+  }
+}
+
+// ---------- SCENE 5: STEERING COMMITTEE ----------
+function buildScene5() {
+  const s = 5, st = G.sceneState[s];
+  st.slides = st.slides || 0;
+  addTitle(s, 'Chapter 5: Steering Committee');
+  say(s, 'Narrator', 'The executives are waiting. Present your project status by clicking through your slides. Answer their tough questions!');
+
+  // Executive silhouettes
+  addLabel(s, '👔', '15%', '30%', '#ccc', '60px');
+  addLabel(s, '👔', '40%', '25%', '#ccc', '65px');
+  addLabel(s, '👔', '65%', '30%', '#ccc', '60px');
+  addLabel(s, '🖥️', '42%', '55%', '#e6b800', '80px');
+
+  if (st.slides === 0) {
+    addObj(s, 'slide1', '📊', '42%', '55%', '80px', '80px', () => {
+      say(s, 'CTO', '"What\'s the current project status? Are we on track for the Q2 release?"');
+      showChoices(s, [
+        { text: '📈 "We\'re 78% complete, with 2 risks I want to flag"', action: () => {
+          st.slides++;
+          say(s, 'CTO', '"Good transparency. Tell me about those risks."');
+          notify('Honest update - respected!');
+          buildScene5();
+        }},
+        { text: '👍 "Everything is fine, no worries!"', action: () => {
+          say(s, 'CTO', '"Hmm, that doesn\'t match what I heard from engineering..." (skeptical look)');
+          setTimeout(() => { st.slides++; buildScene5(); }, 2000);
+        }}
+      ]);
+    }, 'hint-pulse');
+  }
+
+  if (st.slides === 1) {
+    say(s, 'CFO', '"The budget is 15% over. Can you explain where the money went?"');
+    showChoices(s, [
+      { text: '📋 "Scope additions from client added 3 sprints of work"', action: () => {
+        st.slides++;
+        say(s, 'CFO', '"I see. We need a change request process. Can you formalize that?"');
+        notify('Budget explained!');
+        buildScene5();
+      }},
+      { text: '🤷 "Software projects always go over budget"', action: () => {
+        say(s, 'CFO', '"That\'s not an acceptable answer." (CFO makes a note)');
+        setTimeout(() => { st.slides++; buildScene5(); }, 2000);
+      }}
+    ]);
+  }
+
+  if (st.slides === 2) {
+    say(s, 'CEO', '"What\'s your plan to get back on track?"');
+    showChoices(s, [
+      { text: '🎯 "Freeze scope, focus on core features, parallel workstreams"', action: () => {
+        st.slides++;
+        say(s, 'CEO', '"Sounds like a solid plan. You have my support. Keep us posted weekly."');
+        notify('Committee approved!');
+        buildScene5();
+      }},
+      { text: '🙏 "We just need more developers"', action: () => {
+        say(s, 'CEO', '"Adding people to a late project makes it later. Give me a real plan."');
+        setTimeout(() => { st.slides++; buildScene5(); }, 2000);
+      }}
+    ]);
+  }
+
+  if (st.slides >= 3) {
+    say(s, 'PM', 'Survived the steering committee! Now for the reporting...');
+    setTimeout(nextScene, 2500);
+  }
+}
+
+// ---------- SCENE 6: REPORTING ----------
+function buildScene6() {
+  const s = 6, st = G.sceneState[s];
+  st.reports = st.reports || 0;
+  addTitle(s, 'Chapter 6: The Reporting Gauntlet');
+  say(s, 'Narrator', 'Time to update all the reports! Click each report to complete it. Accuracy matters!');
+
+  // Desk with papers
+  addLabel(s, '🗄️', '5%', '20%', '#555', '50px');
+  addLabel(s, '📎', '90%', '15%', '#555', '30px');
+
+  const reports = [
+    { id: 'rep1', emoji: '📊', label: 'Status Report', x: '10%', y: '35%', q: 'Sprint velocity is 42 points. How do you report it?',
+      good: '📊 "42 points, trending up from 38 last sprint"', bad: '📊 "We\'re doing great!" (no numbers)' },
+    { id: 'rep2', emoji: '📉', label: 'Budget Report', x: '35%', y: '30%', q: 'The project spent 115K of 100K budget. How do you present this?',
+      good: '💰 "15K over due to scope changes, CR pending approval"', bad: '💰 "Roughly on budget" (hide the overrun)' },
+    { id: 'rep3', emoji: '📋', label: 'Risk Register', x: '60%', y: '35%', q: 'A key developer might leave. How do you log this risk?',
+      good: '⚠️ "High risk: key person dependency, mitigation: knowledge transfer"', bad: '⚠️ "Low risk: people issues" (downplay it)' },
+    { id: 'rep4', emoji: '📅', label: 'Timeline Update', x: '82%', y: '30%', q: 'The deadline is tight. What do you report?',
+      good: '📅 "2-week buffer consumed, on critical path now"', bad: '📅 "We\'ll make it!" (ignore the risk)' }
+  ];
+
+  reports.forEach((r, i) => {
+    if (st.reports > i) {
+      addLabel(s, '✅', r.x, r.y, '#4CAF50', '50px');
+      addLabel(s, r.label, r.x, (parseInt(r.y)+12)+'%', '#333', '11px');
+    } else if (st.reports === i) {
+      const obj = addObj(s, r.id, r.emoji, r.x, r.y, '70px', '70px', () => {
+        say(s, 'Report', r.q);
+        showChoices(s, [
+          { text: r.good, action: () => {
+            st.reports++;
+            say(s, 'PM', 'Accurate and transparent. That\'s how it\'s done.');
+            notify('Report completed!');
+            buildScene6();
+          }},
+          { text: r.bad, action: () => {
+            say(s, 'PM', 'Hmm, that might come back to bite me later...');
+            setTimeout(() => { st.reports++; buildScene6(); }, 1500);
+          }}
+        ]);
+      }, 'hint-pulse');
+      addLabel(s, r.label, r.x, (parseInt(r.y)+12)+'%', '#333', '11px');
+    } else {
+      addObj(s, r.id, r.emoji, r.x, r.y, '70px', '70px', () => {
+        say(s, 'PM', 'I need to finish the other reports first.');
+      }, '');
+      addLabel(s, r.label, r.x, (parseInt(r.y)+12)+'%', '#999', '11px');
+    }
+  });
+
+  if (st.reports >= 4) {
+    say(s, 'PM', 'All reports submitted! Time for the risk management meeting.');
+    notify('All reports done!');
+    setTimeout(nextScene, 2500);
+  }
+}
+
+// ---------- SCENE 7: RISK MANAGEMENT ----------
+function buildScene7() {
+  const s = 7, st = G.sceneState[s];
+  st.risks = st.risks || 0;
+  addTitle(s, 'Chapter 7: Risk Management');
+  say(s, 'Narrator', 'Identify and mitigate the project risks! Click each risk to assess it.');
+
+  // Dark meeting room
+  addLabel(s, '🔮', '45%', '10%', '#9b59b6', '50px');
+
+  const risks = [
+    { id: 'risk1', emoji: '🔥', x: '12%', y: '35%', title: 'Scope Creep',
+      desc: 'The client keeps adding new features without adjusting the timeline.',
+      good: '🛡️ Implement strict change request process', bad: '🤷 Accept all changes and hope for the best' },
+    { id: 'risk2', emoji: '👤', x: '38%', y: '40%', title: 'Key Person Risk',
+      desc: 'The lead architect is the only one who understands the core system.',
+      good: '📚 Start knowledge transfer and pair programming', bad: '🤞 Hope they don\'t leave' },
+    { id: 'risk3', emoji: '⚡', x: '62%', y: '35%', title: 'Technical Debt',
+      desc: 'The codebase has accumulated shortcuts that slow development.',
+      good: '🔧 Allocate 20% sprint capacity for refactoring', bad: '🚀 Keep shipping, deal with it later' },
+    { id: 'risk4', emoji: '💣', x: '85%', y: '40%', title: 'Vendor Dependency',
+      desc: 'Critical third-party API has no SLA and went down twice last month.',
+      good: '🔄 Build a fallback and negotiate an SLA', bad: '📞 Just call them when it breaks' }
+  ];
+
+  risks.forEach((r, i) => {
+    if (st.risks > i) {
+      addLabel(s, '✅', r.x, r.y, '#4CAF50', '50px');
+      addLabel(s, r.title, r.x, (parseInt(r.y)+12)+'%', '#aaa', '10px');
+    } else if (st.risks === i) {
+      addObj(s, r.id, r.emoji, r.x, r.y, '70px', '70px', () => {
+        say(s, 'Risk: ' + r.title, r.desc);
+        showChoices(s, [
+          { text: r.good, action: () => {
+            st.risks++;
+            say(s, 'PM', 'Risk mitigated! Good decision.');
+            notify('Risk mitigated!');
+            buildScene7();
+          }},
+          { text: r.bad, action: () => {
+            say(s, 'PM', 'That\'s risky... but let\'s see what happens.');
+            setTimeout(() => { st.risks++; buildScene7(); }, 1500);
+          }}
+        ]);
+      }, 'hint-pulse');
+      addLabel(s, r.title, r.x, (parseInt(r.y)+12)+'%', '#e6b800', '10px');
+    } else {
+      addObj(s, r.id, r.emoji, r.x, r.y, '70px', '70px', () => {}, '');
+      addLabel(s, r.title, r.x, (parseInt(r.y)+12)+'%', '#666', '10px');
+    }
+  });
+
+  if (st.risks >= 4) {
+    say(s, 'PM', 'Risk register updated! All major risks have mitigation plans. Time to face the customer.');
+    notify('Risks managed!');
+    setTimeout(nextScene, 2500);
+  }
+}
+
+// ---------- SCENE 8: CUSTOMER MEETING ----------
+function buildScene8() {
+  const s = 8, st = G.sceneState[s];
+  st.phase = st.phase || 0;
+  addTitle(s, 'Chapter 8: Customer Meeting');
+  say(s, 'Narrator', 'The customer is here! Navigate this meeting carefully. Present progress and handle their concerns.');
+
+  // Meeting room
+  addLabel(s, '🖥️', '42%', '15%', '#3498db', '70px');
+  addLabel(s, '👤', '20%', '30%', '#ecf0f1', '65px');
+  addLabel(s, '👤', '65%', '30%', '#ecf0f1', '65px');
+
+  if (st.phase === 0) {
+    addObj(s, 'cust-present', '📊', '42%', '50%', '80px', '80px', () => {
+      say(s, 'Customer', '"Show me the demo. Is the login module ready as promised?"');
+      showChoices(s, [
+        { text: '✅ "Yes! Let me walk you through it live"', action: () => {
+          st.phase = 1;
+          say(s, 'Customer', '"Impressive! The UI looks clean. But what about the dashboard?"');
+          buildScene8();
+        }},
+        { text: '⏳ "It\'s 90% done, we need one more sprint"', action: () => {
+          st.phase = 1;
+          say(s, 'Customer', '"Hmm, it was supposed to be done. Let\'s see what else is ready."');
+          buildScene8();
+        }}
+      ]);
+    }, 'hint-pulse');
+  }
+
+  if (st.phase === 1) {
+    say(s, 'Customer', '"I also want to add a real-time notification system. Can you include that?"');
+    showChoices(s, [
+      { text: '📝 "Yes, through a formal change request with timeline impact"', action: () => {
+        st.phase = 2;
+        say(s, 'Customer', '"Fair enough. Send me the change request form and estimated costs."');
+        notify('Professional handling!');
+        buildScene8();
+      }},
+      { text: '👍 "Sure, we\'ll squeeze it in somehow"', action: () => {
+        st.phase = 2;
+        say(s, 'Customer', '"Great!" (Your team silently screams in the background)');
+        setTimeout(() => buildScene8(), 1500);
+      }}
+    ]);
+  }
+
+  if (st.phase === 2) {
+    say(s, 'Customer', '"When is the final delivery? I need to plan our go-live."');
+    showChoices(s, [
+      { text: '📅 "March 15th for core features, April 1st for full release"', action: () => {
+        st.phase = 3;
+        say(s, 'Customer', '"A phased approach makes sense. I appreciate the honesty. Let\'s proceed."');
+        notify('Customer satisfied!');
+        buildScene8();
+      }},
+      { text: '📅 "We\'ll deliver everything by end of February, no problem"', action: () => {
+        st.phase = 3;
+        say(s, 'Customer', '"That sounds great!" (You know it\'s impossible but they\'re happy)');
+        setTimeout(() => buildScene8(), 1500);
+      }}
+    ]);
+  }
+
+  if (st.phase >= 3) {
+    say(s, 'PM', 'Customer meeting done! Now to deal with the change requests and delayed tasks...');
+    setTimeout(nextScene, 2500);
+  }
+}
+
+// ---------- SCENE 9: CHANGE REQUESTS & DELAYED TASKS ----------
+function buildScene9() {
+  const s = 9, st = G.sceneState[s];
+  st.handled = st.handled || 0;
+  addTitle(s, 'Chapter 9: CRs & Delayed Tasks');
+  say(s, 'Narrator', 'End of day crunch! Handle the change requests and discuss the delayed tasks before you can go home.');
+
+  // Dark office late afternoon
+  addLabel(s, '🌆', '80%', '5%', '#fff', '50px');
+  addLabel(s, '💻', '5%', '20%', '#aaa', '40px');
+
+  const items = [
+    { id: 'cr1', emoji: '📄', x: '8%', y: '40%', title: 'CR: Add export to PDF',
+      desc: 'Client wants PDF export for all reports. Estimated: 2 sprints.',
+      good: '✅ Approve with adjusted timeline and budget', bad: '❌ Reject it — too much work' },
+    { id: 'cr2', emoji: '📄', x: '30%', y: '35%', title: 'CR: Mobile responsive',
+      desc: 'Make the dashboard mobile-friendly. Not in original scope.',
+      good: '📋 Accept for Phase 2 with separate budget', bad: '🙅 Refuse — not in scope, period' },
+    { id: 'delay1', emoji: '⏰', x: '55%', y: '40%', title: 'Delayed: Payment Module',
+      desc: 'The payment integration is 2 weeks behind. The developer is stuck on certification.',
+      good: '🤝 Bring in a payment specialist to pair program', bad: '😠 Blame the developer and set a hard deadline' },
+    { id: 'delay2', emoji: '⏰', x: '78%', y: '35%', title: 'Delayed: Performance Tests',
+      desc: 'Performance testing hasn\'t started. No test environment available.',
+      good: '☁️ Set up a cloud test environment this week', bad: '⏭️ Skip performance tests, ship without them' }
+  ];
+
+  items.forEach((r, i) => {
+    if (st.handled > i) {
+      addLabel(s, '✅', r.x, r.y, '#4CAF50', '50px');
+      addLabel(s, r.title, r.x, (parseInt(r.y)+12)+'%', '#aaa', '9px');
+    } else if (st.handled === i) {
+      addObj(s, r.id, r.emoji, r.x, r.y, '70px', '70px', () => {
+        say(s, r.title, r.desc);
+        showChoices(s, [
+          { text: r.good, action: () => {
+            st.handled++;
+            say(s, 'PM', 'Handled professionally. That\'s good PM work.');
+            notify('Handled!');
+            buildScene9();
+          }},
+          { text: r.bad, action: () => {
+            say(s, 'PM', 'Hmm, that might not be the best approach, but it\'s decided.');
+            setTimeout(() => { st.handled++; buildScene9(); }, 1500);
+          }}
+        ]);
+      }, 'hint-pulse');
+      addLabel(s, r.title, r.x, (parseInt(r.y)+12)+'%', '#e6b800', '9px');
+    } else {
+      addObj(s, r.id, r.emoji, r.x, r.y, '70px', '70px', () => {}, '');
+      addLabel(s, r.title, r.x, (parseInt(r.y)+12)+'%', '#666', '9px');
+    }
+  });
+
+  if (st.handled >= 4) {
+    say(s, 'PM', 'All change requests processed and delayed tasks addressed! Time to go home!');
+    notify('Almost there!');
+    setTimeout(nextScene, 2500);
+  }
+}
+
+// ---------- SCENE 10: FAMILY EVENING ----------
+function buildScene10() {
+  const s = 10, st = G.sceneState[s];
+  st.actions = st.actions || 0;
+  addTitle(s, 'Chapter 10: Family Evening');
+  say(s, 'Narrator', 'You made it home! Enjoy your evening. Click on activities to unwind after a long PM day.');
+
+  // Home evening scene
+  addLabel(s, '🌙', '80%', '5%', '#e6b800', '45px');
+  addLabel(s, '⭐', '70%', '8%', '#fff', '20px');
+  addLabel(s, '⭐', '60%', '3%', '#fff', '15px');
+  addLabel(s, '⭐', '88%', '12%', '#fff', '18px');
+  addLabel(s, '🏠', '40%', '15%', '#ddd', '80px');
+
+  if (!st.coat) {
+    addObj(s, 'coat', '🧥', '15%', '35%', '70px', '70px', () => {
+      st.coat = true;
+      st.actions++;
+      say(s, 'PM', 'Jacket off. No more formal wear until tomorrow.');
+      notify('Relaxation mode!');
+      buildScene10();
+    }, 'hint-pulse');
+  }
+
+  if (st.coat && !st.dinner) {
+    addObj(s, 'dinner', '🍽️', '40%', '50%', '80px', '80px', () => {
+      st.dinner = true;
+      st.actions++;
+      say(s, 'Family', '"How was your day?" — "Let me tell you about the steering committee..."');
+      notify('Family dinner!');
+      buildScene10();
+    }, 'hint-pulse');
+  }
+
+  if (st.dinner && !st.kids) {
+    addObj(s, 'kids', '👨‍👩‍👧‍👦', '65%', '45%', '90px', '90px', () => {
+      st.kids = true;
+      st.actions++;
+      say(s, 'Kids', '"Play with us!" — Best part of the day. No Jira tickets, no stand-ups, just fun.');
+      notify('Quality time!');
+      buildScene10();
+    }, 'hint-pulse');
+  }
+
+  if (st.kids && !st.relax) {
+    addObj(s, 'relax', '📺', '30%', '70%', '80px', '80px', () => {
+      st.relax = true;
+      st.actions++;
+      say(s, 'PM', 'Finally, some peace. Tomorrow is another day of PM adventures... but tonight, I rest.');
+      notify('Day complete!');
+      buildScene10();
+    }, 'hint-pulse');
+  }
+
+  if (st.coat) addLabel(s, '🧥', '15%', '37%', '#fff', '40px');
+  if (st.dinner) addLabel(s, '✅', '42%', '52%', '#4CAF50', '30px');
+  if (st.kids) addLabel(s, '❤️', '70%', '48%', '#e74c3c', '30px');
+
+  if (st.actions >= 4) {
+    say(s, 'Narrator', 'What a day! You\'ve conquered meetings, motivated your team, survived the steering committee, handled the customer, and made it home for family time. You are a true PM hero!');
+    setTimeout(() => {
+      document.querySelectorAll('.scene').forEach(sc => sc.classList.remove('active'));
+      $('win-screen').style.display = 'flex';
+      $('progress-bar').style.display = 'none';
+      $('time-display').style.display = 'none';
+      $('inventory').style.display = 'none';
+    }, 4000);
+  }
+}
+</script>
+</body>
+</html>
