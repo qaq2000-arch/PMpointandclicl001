@@ -332,8 +332,10 @@ function buildScene1() {
       addInventory('☕', 'Coffee');
       say(s, 'PM', 'Ahh, coffee. The fuel of project management. Now where\'s my laptop?');
       notify('+1 Coffee');
-      $('coffee').classList.add('done');
+      buildScene1();
     }, 'hint-pulse');
+  } else if (st.coffee) {
+    addLabel(s, '☕', '57%', '38%', '#888', '35px');
   }
 
   // Laptop (appears after alarm)
@@ -343,8 +345,10 @@ function buildScene1() {
       addInventory('💻', 'Laptop');
       say(s, 'PM', 'Got my laptop. 47 unread emails already... Let\'s not look at those yet.');
       notify('+1 Laptop');
-      $('laptop').classList.add('done');
+      buildScene1();
     }, 'hint-pulse');
+  } else if (st.laptop) {
+    addLabel(s, '💻', '72%', '53%', '#888', '35px');
   }
 
   // Door (appears when all collected)
